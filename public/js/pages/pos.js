@@ -1,15 +1,16 @@
 import { sb, state, esc, peso, num, run, rpc, on, guard, toast, uploadProof, isAdmin } from '../core.js';
 import { printReceipt } from './sales.js';
+import { CATS, priceMap, bill } from '../guests.js';
 
 export default async function (el) {
   const products = await run(sb.from('products').select('*, buffet_tiers(*)').eq('is_buffet', true).eq('available', true).order('id'));
   if (!products.length) { el.innerHTML = '<div class="alert alert-warning">No buffet package is set up yet. An admin can add one under Menu / Products.</div>'; return; }
-  const tier = (p, t) => num(p.buffet_tiers.find((x) => x.tier === t)?.price);
+  const prices = (p) => priceMap(p.buffet_tiers);   // Birthday Celebrant and Free are always 0
 
   el.innerHTML = `<h4 class="mb-3">Point of Sale</h4><div class="row g-3">
   <div class="col-lg-7"><div class="card"><div class="card-body">
     <label class="form-label fw-semibold">Buffet package</label>
-    <select id="prod" class="form-select mb-3">${products.map((p) => `<option value="${p.id}">${esc(p.name)} — adult ${peso(tier(p, 'adult'))}</option>`).join('')}</select>
+    <select id="prod" class="form-select mb-3">${products.map((p) => `<option value="${p.id}">${esc(p.name)} — adult ${peso(prices(p).adult)}</option>`).join('')}</select>
     <div class="row g-2" id="guests"></div>
     <hr>
     <div class="row g-2">
@@ -19,12 +20,14 @@ export default async function (el) {
   <div class="col-lg-5"><div class="card"><div class="card-body">
     <h6>Price breakdown</h6>
     <div class="table-responsive"><table class="table table-sm mb-2 align-middle"><thead><tr><th>Category</th><th class="text-end">Price</th><th class="text-end">Qty</th><th class="text-end">Subtotal</th></tr></thead><tbody id="bk"></tbody></table></div>
+    <div class="d-flex justify-content-between fw-semibold"><span>Total pax</span><span id="pax">0</span></div>
     <div class="d-flex justify-content-between"><span>Subtotal</span><span id="sub">₱0.00</span></div>
     <div class="d-flex justify-content-between align-items-center"><span>Promo discount %</span><input id="promo" type="number" min="0" max="100" step="0.01" value="0" class="form-control form-control-sm w-25 text-end"></div>
     <div class="d-flex justify-content-between text-danger"><span>Discount</span><span id="disc">-₱0.00</span></div>
     <div class="d-flex justify-content-between fw-bold fs-5 border-top pt-2 mt-2"><span>Total Bill</span><span id="total">₱0.00</span></div>
     <div class="small text-muted" id="sav"></div>
     <div class="small text-warning" id="apprnote"></div>
+    <div class="small text-success" id="zeronote"></div>
     <hr><h6>Payments <button class="btn btn-sm btn-outline-success float-end" id="addpay" type="button">+ split</button></h6>
     <div id="pays"></div>
     <div class="d-flex justify-content-between mt-2"><span>Total Amount Paid</span><span id="tend">₱0.00</span></div>
@@ -36,10 +39,9 @@ export default async function (el) {
     <button id="go" class="btn btn-sv w-100 mt-2 btn-lg">Complete sale</button>
   </div></div></div></div>`;
 
-  const guests = [['adult', 'Adult'], ['senior', 'Senior'], ['pwd', 'PWD'], ['kids', 'Kids'], ['free', 'Free (≤3ft / celebrant)']];
   const gEl = el.querySelector('#guests');
-  gEl.innerHTML = guests.map(([k, l]) => `<div class="col-6 col-md-4"><label class="form-label small mb-0">${l} <span class="text-muted" data-price="${k}"></span></label>
-    <input type="number" min="0" value="0" class="form-control" data-g="${k}"></div>`).join('');
+  gEl.innerHTML = CATS.map((c) => `<div class="col-6 col-md-4"><label class="form-label small mb-0">${c.label} <span class="text-muted" data-price="${c.key}"></span></label>
+    <input type="number" inputmode="numeric" min="0" step="1" value="0" class="form-control" data-g="${c.key}"></div>`).join('');
   const pays = el.querySelector('#pays');
   // auto = this row's amount follows the remaining balance until the cashier types in it
   const addPay = (m = 'Cash', auto = false) => {
@@ -60,15 +62,11 @@ export default async function (el) {
   };
   const payments = () => [...pays.querySelectorAll('.pay')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value])));
   const calc = () => {
-    const p = cur(), g = read();
-    el.querySelectorAll('[data-price]').forEach((s) => (s.textContent = `(${peso(tier(p, s.dataset.price))})`));
-    // same arithmetic as the checkout() SQL function: tier price x head count, then promo % off the subtotal
-    const lines = guests.map(([k, l]) => {   // Free guests are never charged, whatever is stored for that tier
-      const price = k === 'free' ? 0 : cents(tier(p, k));
-      return { label: l.split(' (')[0], price, qty: g[k], sub: price * g[k] };
-    });
-    const subC = lines.reduce((a, x) => a + x.sub, 0);
-    const savC = (cents(tier(p, 'adult')) - cents(tier(p, 'senior'))) * g.senior + (cents(tier(p, 'adult')) - cents(tier(p, 'pwd'))) * g.pwd;
+    const p = cur(), g = read(), pr = prices(p);
+    el.querySelectorAll('[data-price]').forEach((x) => (x.textContent = `(${peso(pr[x.dataset.price])})`));
+    // same arithmetic as the checkout() SQL function: category price x head count, then promo % off the subtotal
+    const b = bill(pr, g);
+    const lines = b.lines, subC = b.subC, savC = b.savC, pax = b.pax;
     const pct = Math.min(100, Math.max(0, num(el.querySelector('#promo').value)));
     const discC = Math.round(subC * pct / 100), totalC = Math.max(0, subC - discC);
 
@@ -80,12 +78,14 @@ export default async function (el) {
     });
     const remC = Math.max(0, totalC - paidC), chgC = Math.max(0, paidC - totalC);
 
-    el.querySelector('#bk').innerHTML = lines.map((x) => `<tr><td>${x.label}</td><td class="text-end">${peso(x.price / 100)}</td><td class="text-end">${x.qty}</td><td class="text-end">${peso(x.sub / 100)}</td></tr>`).join('');
+    el.querySelector('#bk').innerHTML = lines.map((x) => `<tr class="${x.qty ? '' : 'text-muted'}"><td>${x.label}</td><td class="text-end">${peso(x.unit / 100)}</td><td class="text-end">${x.qty}</td><td class="text-end">${peso(x.sub / 100)}</td></tr>`).join('')
+      + `<tr class="fw-semibold"><td colspan="2">Total pax</td><td class="text-end">${pax}</td><td class="text-end">${peso(subC / 100)}</td></tr>`;
+    el.querySelector('#pax').textContent = pax;
     el.querySelector('#sub').textContent = peso(subC / 100); el.querySelector('#disc').textContent = '-' + peso(discC / 100);
     el.querySelector('#total').textContent = peso(totalC / 100); el.querySelector('#tend').textContent = peso(paidC / 100);
     el.querySelector('#rem').textContent = peso(remC / 100); el.querySelector('#rem').classList.toggle('text-danger', remC > 0);
     el.querySelector('#chg').textContent = peso(chgC / 100);
-    el.querySelector('#sav').textContent = savC ? `Senior/PWD savings vs adult price: ${peso(savC / 100)}` : '';
+    el.querySelector('#sav').textContent = savC ? `Senior / PWD / Kids PWD savings vs regular rate: ${peso(savC / 100)}` : '';
     const disc = discC / 100;
     const limit = num(state.settings.max_staff_discount_percent || 10);
     el.querySelector('#apprnote').textContent = !isAdmin() && (disc > 1000 || pct > limit) ? 'This discount needs admin approval before the sale posts.' : '';
@@ -98,11 +98,13 @@ export default async function (el) {
     const box = el.querySelector('#qrs'); if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 
     // checkout is blocked until the bill is covered (the checkout() SQL function enforces the same rule)
-    const pax = Object.values(g).reduce((a, b) => a + b, 0);
-    const note = !pax ? 'Enter the number of guests.' : paidC <= 0 ? 'Enter a payment amount.' : remC > 0 ? `Payment is short by ${peso(remC / 100)}.` : '';
+    // A zero total (only Birthday Celebrant / Free guests, or a 100% promo) is valid and needs no payment.
+    // Otherwise checkout is blocked until the bill is covered (the checkout() SQL function enforces the same rule).
+    const note = !pax ? 'Enter the number of guests.' : totalC > 0 && paidC <= 0 ? 'Enter a payment amount.' : remC > 0 ? `Payment is short by ${peso(remC / 100)}.` : '';
     el.querySelector('#paynote').textContent = note;
+    el.querySelector('#zeronote').textContent = pax && totalC === 0 ? 'Total is ₱0.00 — no payment is needed for this transaction.' : '';
     el.querySelector('#go').disabled = !!note;
-    return { total: totalC / 100 };
+    return { total: totalC / 100, pax };
   };
   // typing in an amount takes that row off auto-fill; everything else just recalculates
   el.addEventListener('input', (e) => { if (e.target.matches?.('[data-f=amount]')) e.target.closest('.pay').dataset.auto = '0'; calc(); });
@@ -119,7 +121,8 @@ export default async function (el) {
     let proofPath = null;
     try {
       const pl = payments().filter((x) => num(x.amount) > 0);
-      if (!pl.length) throw new Error('Enter a payment amount.');
+      const { total } = calc();
+      if (!pl.length && total > 0) throw new Error('Enter a payment amount.');
       const remote = pl.filter((x) => x.method === 'GCash' || x.method === 'Bank Transfer');
       if (remote.some((x) => !String(x.reference_number || '').trim())) throw new Error('Enter the reference number for each GCash / Bank Transfer payment.');
       const file = el.querySelector('#proof').files[0];

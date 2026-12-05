@@ -40,3 +40,9 @@ body { background: #f4f7f5; font-family: 'Segoe UI', system-ui, sans-serif; }
   #print-area .receipt { width: 72mm; margin: 0; padding: 0; }
 }
 .clickable { cursor:pointer; }
+
+/* guest-category tiles (dashboard) */
+.guest-tile { background:#fff; border:1px solid #dfe8e2; border-left:4px solid var(--sv-green-600); border-radius:8px; padding:.55rem .8rem; height:100%; }
+.guest-total { background: var(--sv-green-100); border-left-color: var(--sv-gold); padding:.7rem .9rem; }
+@media (max-width: 575.98px) { .guest-tile .fs-4 { font-size:1.25rem !important; } }
+input[type=number][data-gi], input[type=number][data-g] { min-width: 0; }

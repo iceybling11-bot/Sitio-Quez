@@ -39,7 +39,7 @@ Staff accounts and settings are never deleted.
 - **Open any sale → Delete** (admin) permanently removes that one sale and returns its stock. Use **Void** if you want to keep a record.
 
 ## Updating an existing database
-`schema.sql` is safe to re-run on a project that already has the earlier version: open SQL Editor and run the whole file again.
+Prefer the migration file above for an existing project. `schema.sql` is also safe to re-run on an existing project.
 
 ## What changed vs. the Flask version
 - Login is by **email + password** (Supabase Auth) instead of username. Lockout/brute-force protection is Supabase's built-in rate limiting.
@@ -60,9 +60,21 @@ Staff accounts and settings are never deleted.
 - `schema.sql` was run against a real Postgres 16 (Supabase auth/storage stubbed): checkout, stock rejection, approval, void/restock, refunds, tabs, reservations + final billing, shifts, dashboard/report functions.
 - Front-end JS passes syntax and undefined-variable linting, but **I could not click through it in a browser** here. Expect to report small UI bugs on first run.
 
-## POS / reservation improvements (latest)
-- **Split payments:** the POS shows Total Bill, Total Amount Paid, Remaining Balance and Change. A "+ split" row fills itself with the remaining balance and keeps following it until the cashier types an amount. Complete sale stays disabled until the bill is covered (`checkout()` enforces the same rule server-side).
-- **Buffet breakdown:** Adult / Senior / PWD / Kids / Free each show price x qty = subtotal, above the totals. Prices come from `buffet_tiers`; the math matches `checkout()`.
-- **Receipt printing:** the receipt stays in the page and is shown only by the print stylesheet. Previously it was hidden 500 ms after `print()`, which left Android/desktop previews blank. The receipt now lists the guest breakdown (unit price and subtotal), discount, total, each payment, total paid, remaining balance and change.
-- **New reservation:** customer name, phone, date, time, pax, down payment (> 0), payment method and assigned staff are required and validated. Assigned staff is a dropdown of active staff accounts.
-- No database or SQL changes were needed; `schema.sql` is unchanged.
+## v3 revisions (2026-12-04): guest categories, categorized billing, staff names, customer counts
+
+**Upgrading an existing Supabase project (keeps all data):** open *SQL Editor*, paste `supabase/migrations/2026-12-04_guest_categories.sql`, Run.
+It only adds columns/tables/price rows and replaces functions; it is safe to run twice. Do **not** reset the database.
+New projects can still use `supabase/schema.sql` (it contains the same changes). Then redeploy the site on Netlify.
+
+- **Categories everywhere:** Adult, Senior Citizen, PWD, Kids, Kids PWD, Birthday Celebrant, Free. Rates: 599.00 / 479.20 / 479.20 / 449.00 / 359.20 / 0 / 0
+  (`buffet_tiers`; Kids PWD was added at 80% of each package's Kids price - editable under Menu / Products. Birthday and Free are always 0.)
+- **Assigned staff:** the reservation form lists active accounts plus names added with *+ Add new staff name*. Admins rename / hide / delete names on the Staff page. No login needed.
+- **Check-in:** records the 7 categories; total actual pax is calculated. `pax` (reserved) and `actual_pax` are stored separately.
+- **Billing:** `final_billing()` calculates the bill on the server from the check-in breakdown, deducts *verified* down payments, and applies the admin-approval rule to the categorized bill.
+  `checkout()` (POS) does the same and accepts zero-total sales. The browser only previews the numbers.
+- **Old records:** reservations checked in before this update have no breakdown and nothing is invented. Open the reservation -> *Record guest breakdown* before billing. They count in the dashboard total as "no breakdown".
+- **Dashboard "Today's Customers":** walk-in POS guests (not voided) + checked-in reservations (counted once, at check-in, by arrival time). Un-arrived bookings and the later billing of a reservation do not add guests. Philippine time (Asia/Manila). Reservation status chart is kept and labelled as bookings.
+- **Sales history / receipts / reports / CSV:** each sale line stores its guest counts and the unit prices used (`sale_items.buffet_prices`). Reports show customers entered vs guests on paid sales and a daily customers-vs-sales table. Voided sales are excluded from sales totals; sales are labelled Paid / Awaiting approval / Voided.
+
+### Tested (v3)
+Real Postgres 16 + PostgREST + headless Chromium: legacy database upgraded by the migration (all rows preserved), 9 reserved / 7 actual example = 2,964.60, down-payment deduction, Kids PWD pricing, zero-cost POS sale, void handling, duplicate-count checks, staff-name add/hide, CSV exports, receipts, desktop (1366px) and phone (390px) layouts. Netlify deployment itself was not performed.

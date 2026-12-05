@@ -6,10 +6,11 @@ export const state = { profile: null, settings: {} };
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 export const peso = (n) => '₱' + num(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const dt = (s) => (s ? new Date(s).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+// All dates the restaurant sees are Philippine time (Asia/Manila), whatever the device's own time zone is
+export const dt = (s) => (s ? new Date(s).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }) : '');
 export const dOnly = (s) => (s ? new Date(s + (String(s).length === 10 ? 'T00:00:00' : '')).toLocaleDateString('en-PH', { dateStyle: 'medium' }) : '');
 export const tm = (s) => { if (!s) return ''; const [h, m] = s.split(':'); const H = +h; return `${((H + 11) % 12) + 1}:${m} ${H >= 12 ? 'PM' : 'AM'}`; };
-export const today = () => { const n = new Date(); return new Date(n - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });   // YYYY-MM-DD in Manila
 export const isAdmin = () => state.profile?.role === 'admin';
 
 export function toast(msg, type = 'success') {
@@ -78,6 +79,12 @@ export function badge(status) {
     Rejected: 'danger', Reserved: 'warning', Confirmed: 'success', 'Checked In': 'primary', Cancelled: 'secondary', 'No Show': 'danger',
     preparing: 'warning', ready: 'info', served: 'secondary', available: 'success', occupied: 'danger', reserved: 'warning', cleaning: 'secondary' };
   return `<span class="badge bg-${map[status] || 'secondary'}">${esc(status)}</span>`;
+}
+
+// Sales: "completed" means PAID. Kept separate from checked-in customers, who may not have paid yet.
+export function saleBadge(status) {
+  const m = { completed: ['success', 'Paid'], open: ['warning', 'Awaiting approval'], voided: ['secondary', 'Voided'] }[status] || ['secondary', status];
+  return `<span class="badge bg-${m[0]}">${esc(m[1])}</span>`;
 }
 
 export async function loadSettings() {
