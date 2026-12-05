@@ -1,10 +1,14 @@
-import { rpc, run, sb, esc, peso, dt, num, saleBadge } from '../core.js';
+import { rpc, run, sb, esc, peso, dt, num, saleBadge, today } from '../core.js';
 
 export default async function (el) {
   const [s, recent] = await Promise.all([
     rpc('dashboard_stats'),
     run(sb.from('sales').select('id,sale_number,customer_name,total,status,created_at').order('created_at', { ascending: false }).limit(8)),
   ]);
+  if (!s.today_customers) {
+    el.innerHTML = '<div class="alert alert-warning"><strong>Database update needed.</strong> The website is updated but the database is not. In Supabase open <em>SQL Editor</em>, paste and run <code>supabase/migrations/2026-12-04_guest_categories.sql</code>, then reload this page. Your existing data is not touched.</div>';
+    return;
+  }
   // "today" comes from the server (Philippine time) so the upcoming list can't drift with the device's clock
   const upcoming = await run(sb.from('reservations').select('id,customer_name,pax,date,time,status,event_type').in('status', ['Reserved', 'Confirmed'])
     .gte('date', s.today).order('date').order('time').limit(6));

@@ -7,7 +7,8 @@ export default async function (el) {
   if (!products.length) { el.innerHTML = '<div class="alert alert-warning">No buffet package is set up yet. An admin can add one under Menu / Products.</div>'; return; }
   const prices = (p) => priceMap(p.buffet_tiers);   // Birthday Celebrant and Free are always 0
 
-  el.innerHTML = `<h4 class="mb-3">Point of Sale</h4><div class="row g-3">
+  const missing = !products.every((x) => x.buffet_tiers.some((t) => t.tier === 'kids_pwd'));
+  el.innerHTML = `${missing ? '<div class="alert alert-warning"><strong>Database update needed.</strong> Kids PWD / Birthday Celebrant prices are missing. Run <code>supabase/migrations/2026-12-04_guest_categories.sql</code> in the Supabase SQL Editor, then reload.</div>' : ''}<h4 class="mb-3">Point of Sale</h4><div class="row g-3">
   <div class="col-lg-7"><div class="card"><div class="card-body">
     <label class="form-label fw-semibold">Buffet package</label>
     <select id="prod" class="form-select mb-3">${products.map((p) => `<option value="${p.id}">${esc(p.name)} — adult ${peso(prices(p).adult)}</option>`).join('')}</select>
