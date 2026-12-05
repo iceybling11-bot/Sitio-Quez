@@ -43,13 +43,14 @@ function match(path) {
   return null;
 }
 
-const nav = [
+// built when the menu is drawn (after sign-in), so admin-only items can appear for admins
+const navItems = [
   ['dashboard', 'speedometer2', 'Dashboard'], ['pos', 'cash-register', 'POS'], ['reservations', 'calendar-check', 'Reservations'], ['customers', 'people', 'Customers'],
   ['inventory', 'box-seam', 'Inventory', 1], ['products', 'egg-fried', 'Menu / Products', 1], ['reports', 'bar-chart', 'Reports', 1],
   ['expenses', 'wallet2', 'Expenses', 1], ['users', 'person-badge', 'Staff', 1], ['settings', 'gear', 'Settings', 1],
   ['backup', 'cloud-arrow-down', 'Data & Reset', 1], ['approvals', 'shield-check', 'Approvals', 1],
   ['history', 'receipt', 'Sales History'],
-].filter((n) => !n[3] || isAdmin());
+];
 
 async function unreadCount() {
   const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('is_read', false);
@@ -58,6 +59,7 @@ async function unreadCount() {
 
 async function renderShell() {
   const unread = await unreadCount();
+  const nav = navItems.filter((n) => !n[3] || isAdmin());
   const links = (cls) => nav.map(([r, i, l]) => `<a class="${cls}" href="#/${r}" data-r="${r}"><i class="bi bi-${i}"></i> ${l}</a>`).join('');
   app.innerHTML = `
   <nav class="navbar navbar-expand-lg navbar-sv shadow-sm"><div class="container-fluid">
