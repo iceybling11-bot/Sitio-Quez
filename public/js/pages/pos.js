@@ -23,10 +23,9 @@ export default async function (el) {
     <div class="table-responsive"><table class="table table-sm mb-2 align-middle"><thead><tr><th>Category</th><th class="text-end">Price</th><th class="text-end">Qty</th><th class="text-end">Subtotal</th></tr></thead><tbody id="bk"></tbody></table></div>
     <div class="d-flex justify-content-between fw-semibold"><span>Total pax</span><span id="pax">0</span></div>
     <div class="d-flex justify-content-between"><span>Subtotal</span><span id="sub">₱0.00</span></div>
-    <div class="d-flex justify-content-between align-items-center"><span>Promo discount %</span><input id="promo" type="number" min="0" max="100" step="0.01" value="0" class="form-control form-control-sm w-25 text-end"></div>
+    <div class="d-flex justify-content-between align-items-center gap-2"><span>Discount</span><span class="d-flex gap-1 w-50"><select id="dtype" class="form-select form-select-sm" style="max-width:5rem"><option value="pct">%</option><option value="amt">₱</option></select><input id="promo" type="number" min="0" step="0.01" value="0" class="form-control form-control-sm text-end"></span></div>
     <div class="d-flex justify-content-between text-danger"><span>Discount</span><span id="disc">-₱0.00</span></div>
     <div class="d-flex justify-content-between fw-bold fs-5 border-top pt-2 mt-2"><span>Total Bill</span><span id="total">₱0.00</span></div>
-    <div class="small text-muted" id="sav"></div>
     <div class="small text-warning" id="apprnote"></div>
     <div class="small text-success" id="zeronote"></div>
     <hr><h6>Payments <button class="btn btn-sm btn-outline-success float-end" id="addpay" type="button">+ split</button></h6>
@@ -67,9 +66,11 @@ export default async function (el) {
     el.querySelectorAll('[data-price]').forEach((x) => (x.textContent = `(${peso(pr[x.dataset.price])})`));
     // same arithmetic as the checkout() SQL function: category price x head count, then promo % off the subtotal
     const b = bill(pr, g);
-    const lines = b.lines, subC = b.subC, savC = b.savC, pax = b.pax;
-    const pct = Math.min(100, Math.max(0, num(el.querySelector('#promo').value)));
-    const discC = Math.round(subC * pct / 100), totalC = Math.max(0, subC - discC);
+    const lines = b.lines, subC = b.subC, pax = b.pax;
+    // discount is either a percentage of the subtotal or a fixed peso amount (never more than the subtotal)
+    const isAmt = el.querySelector('#dtype').value === 'amt', dv = Math.max(0, num(el.querySelector('#promo').value));
+    const discC = isAmt ? Math.min(subC, Math.round(dv * 100)) : Math.round(subC * Math.min(100, dv) / 100), totalC = Math.max(0, subC - discC);
+    const pct = subC ? discC / subC * 100 : 0;
 
     // auto rows take whatever is still unpaid after the rows the cashier typed
     const rows = [...pays.querySelectorAll('.pay')];
@@ -86,7 +87,6 @@ export default async function (el) {
     el.querySelector('#total').textContent = peso(totalC / 100); el.querySelector('#tend').textContent = peso(paidC / 100);
     el.querySelector('#rem').textContent = peso(remC / 100); el.querySelector('#rem').classList.toggle('text-danger', remC > 0);
     el.querySelector('#chg').textContent = peso(chgC / 100);
-    el.querySelector('#sav').textContent = savC ? `Senior / PWD / Kids PWD savings vs regular rate: ${peso(savC / 100)}` : '';
     const disc = discC / 100;
     const limit = num(state.settings.max_staff_discount_percent || 10);
     el.querySelector('#apprnote').textContent = !isAdmin() && (disc > 1000 || pct > limit) ? 'This discount needs admin approval before the sale posts.' : '';
@@ -131,7 +131,7 @@ export default async function (el) {
       if (remote.length && file) proofPath = await uploadProof(file, 'sales');
       const g = read();
       const res = await rpc('checkout', { p: {
-        product_id: cur().id, ...g, promo_discount_percent: num(el.querySelector('#promo').value),
+        product_id: cur().id, ...g, ...(el.querySelector('#dtype').value === 'amt' ? { promo_discount_amount: num(el.querySelector('#promo').value) } : { promo_discount_percent: num(el.querySelector('#promo').value) }),
         payments: pl, is_walkin: el.querySelector('#walkin').checked,
         customer_name: el.querySelector('#cname').value.trim(), has_proof: !!proofPath } });
       if (proofPath) await sb.from('sale_attachments').insert({ sale_id: res.sale_id, file_path: proofPath });

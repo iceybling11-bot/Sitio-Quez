@@ -223,8 +223,10 @@ export async function billing(el, { id }) {
     <div class="d-flex justify-content-between"><span>Less: verified down payment</span><strong>− ${peso(Math.min(dp, calc))}</strong></div>
     <div class="d-flex justify-content-between border-top pt-1 mt-1 fs-5"><span>Balance due</span><strong id="bal">${peso(Math.max(0, calc - dp))}</strong></div>
     ${pend ? `<div class="text-warning small">+${peso(pend)} down payment still pending verification — not deducted.</div>` : ''}
-    <form id="f" class="mt-3"><label class="form-label">Total bill <small class="text-muted">(change only for an approved adjustment — staff lowering it below half of the calculated bill need admin approval)</small></label>
-    <input name="total" type="number" step="0.01" min="0" value="${calc.toFixed(2)}" class="form-control mb-2" required>
+    <form id="f" class="mt-3"><label class="form-label">Discount <small class="text-muted">(optional — percentage or peso amount; staff discounts over half the bill need admin approval)</small></label>
+    <div class="input-group mb-2"><select id="dtype" class="form-select" style="max-width:5.5rem"><option value="pct">%</option><option value="amt">₱</option></select><input id="dval" type="number" min="0" step="0.01" value="0" class="form-control"></div>
+    <label class="form-label">Total bill</label>
+    <input name="total" type="number" step="0.01" min="0" value="${calc.toFixed(2)}" class="form-control mb-2" readonly>
     <label class="form-label">Amount paid now</label><input name="paid" type="number" step="0.01" min="0" value="${Math.max(0, calc - dp).toFixed(2)}" class="form-control mb-1" required>
     <div class="small mb-2" id="chg"></div>
     <label class="form-label">Method</label><select name="method" class="form-select mb-2">${opt([...METHODS, 'Mixed Payment'])}</select>
@@ -238,7 +240,12 @@ export async function billing(el, { id }) {
     const diff = num(paidIn.value) - due;
     el.querySelector('#chg').textContent = diff > 0.004 ? `Change: ${peso(diff)}` : diff < -0.004 ? `Short by ${peso(-diff)}` : '';
   }
-  totalIn.addEventListener('input', upd); upd();
+  const dtype = el.querySelector('#dtype'), dval = el.querySelector('#dval');
+  function applyDiscount() {   // total = calculated bill - discount (never below 0)
+    const v = Math.max(0, num(dval.value)); const d = dtype.value === 'amt' ? Math.min(calc, v) : calc * Math.min(100, v) / 100;
+    totalIn.value = Math.max(0, Math.round((calc - d) * 100) / 100).toFixed(2); upd();
+  }
+  dtype.addEventListener('change', applyDiscount); dval.addEventListener('input', applyDiscount); upd();
   el.querySelector('#f').onsubmit = async (e) => {
     e.preventDefault(); const btn = e.submitter; btn.disabled = true;
     try {

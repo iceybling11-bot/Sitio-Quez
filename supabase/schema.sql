@@ -809,8 +809,14 @@ begin
     end if;
   end loop;
 
-  v_pct := greatest(0, least(100, coalesce((p->>'promo_discount_percent')::numeric,0)));
-  v_disc := round(v_sub * v_pct / 100, 2);
+  -- discount is EITHER a fixed peso amount (promo_discount_amount) OR a percentage (promo_discount_percent)
+  if coalesce((p->>'promo_discount_amount')::numeric,0) > 0 then
+    v_disc := least(v_sub, round((p->>'promo_discount_amount')::numeric, 2));
+    v_pct  := case when v_sub > 0 then round(v_disc / v_sub * 100, 2) else 0 end;
+  else
+    v_pct  := greatest(0, least(100, coalesce((p->>'promo_discount_percent')::numeric,0)));
+    v_disc := round(v_sub * v_pct / 100, 2);
+  end if;
   v_total := greatest(0, v_sub - v_disc);
 
   if coalesce(p->>'table_id','') <> '' then

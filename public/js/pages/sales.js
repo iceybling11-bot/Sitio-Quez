@@ -44,7 +44,6 @@ export async function printReceipt(saleId) {
     ${s.reservation ? row('Reserved pax', s.reservation.pax) + (s.reservation.actual_pax ? row('Actual pax', s.reservation.actual_pax) : '') : ''}
     ${items}${row('<strong>Total pax</strong>', `<strong>${totalPax}</strong>`)}<hr>${row('Subtotal', 'PHP ' + money(s.subtotal))}
     ${num(s.discount) ? row(`Discount (${esc(s.discount_type)})`, '-PHP ' + money(s.discount)) : ''}
-    ${num(s.senior_pwd_savings) ? row('Senior/PWD savings', 'PHP ' + money(s.senior_pwd_savings)) : ''}
     <div class="row2"><strong>TOTAL</strong><strong>PHP ${money(s.total)}</strong></div><hr>
     ${s.sale_payments.map((p) => row(esc(p.method) + (p.reference_number ? ` (${esc(p.reference_number)})` : ''), 'PHP ' + money(p.amount))).join('')}
     ${row('Total paid', 'PHP ' + money(paid))}
@@ -120,7 +119,7 @@ export async function detail(el, { id }) {
     ${s.reservation ? `<div>Reservation: <a href="#/reservation/${s.reservation_id}">${esc(s.reservation.reservation_number)}</a> · reserved ${s.reservation.pax} pax${s.reservation.actual_pax ? `, actual ${s.reservation.actual_pax}` : ''}</div>` : ''}
     <div>Total pax billed: <strong>${totalPax}</strong></div>
     <hr><div>Subtotal: ${peso(s.subtotal)}</div><div>Discount: ${peso(s.discount)} (${esc(s.discount_type)})</div>
-    <div>Senior / PWD / Kids PWD savings: ${peso(s.senior_pwd_savings)}</div><div class="fs-5 fw-bold">Total: ${peso(s.total)}</div>
+    <div class="fs-5 fw-bold">Total: ${peso(s.total)}</div>
     ${s.void_reason ? `<div class="text-danger mt-2">Void reason: ${esc(s.void_reason)}</div>` : ''}
     ${s.sale_attachments.length ? '<hr><strong>Proof of payment</strong>' + s.sale_attachments.map((a) => `<div><a href="#" data-proof="${esc(a.file_path)}">View attachment</a></div>`).join('') : ''}
   </div></div></div></div>`;
